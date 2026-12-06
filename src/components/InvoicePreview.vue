@@ -183,18 +183,21 @@ watch([paper, merged], render);
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 24px;
   background: rgb(15 23 32 / 45%);
 }
 
+/* ارتفاع ثابت بالنسبة للنافذة حتى يعمل التمرير داخل .scroll (100% داخل grid لا يحدّ الارتفاع). */
 .dialog {
   display: flex;
   flex-direction: column;
   gap: 14px;
   width: min(900px, 100%);
-  max-height: 100%;
+  max-height: calc(100vh - 48px);
+  min-height: 0;
   padding: 18px 20px;
 }
 
@@ -225,10 +228,18 @@ header .btn {
 }
 
 .scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  overflow: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 4px;
+}
+
+.scroll > * {
+  flex-shrink: 0;
 }
 
 .info {

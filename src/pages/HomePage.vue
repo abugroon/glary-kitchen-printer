@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import InvoicePreview from "@/components/InvoicePreview.vue";
+import LatestTickets from "@/components/LatestTickets.vue";
 import { sampleEvent } from "@/config/sampleEvent";
 import { INVOICES_CHANGED, on } from "@/lib/bus";
 import {
@@ -274,6 +275,11 @@ const time = (d: Date | null) => (d ? d.toLocaleTimeString("en-GB") : "—");
         </tbody>
       </table>
     </div>
+
+    <LatestTickets
+      :invoice="invoices[0]"
+      @details="invoices[0] && (preview = { id: invoices[0].id, title: `#${invoices[0].invoice_no ?? invoices[0].order_id}` })"
+    />
 
     <InvoicePreview v-if="preview" :invoice-id="preview.id" :title="preview.title" @close="preview = null" />
   </section>
