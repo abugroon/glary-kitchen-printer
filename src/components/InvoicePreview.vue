@@ -9,6 +9,7 @@ import { formatTicketDate } from "@/lib/ticket/draw";
 import { usePrintersStore } from "@/stores/printers";
 import { useSettingsStore } from "@/stores/settings";
 import type { InvoiceEvent } from "@/types/payload";
+import { t } from "@/lib/i18n";
 
 /** تفاصيل الطلب + معاينة تذاكره كما ستخرج من الطابعة (1-bit) — لا تحتاج أي طابعة. */
 const props = defineProps<{ invoiceId: number; title: string }>();
@@ -26,7 +27,7 @@ interface DetailGroup {
 const info = ref<Array<{ label: string; value: string; ltr?: boolean }>>([]);
 const groups = ref<DetailGroup[]>([]);
 
-const ORDER_TYPES: Record<string, string> = { pickUpOrder: "سفري", deliveryOrder: "توصيل" };
+const ORDER_TYPES: Record<string, string> = { pickUpOrder: t("سفري"), deliveryOrder: t("توصيل") };
 const text = (v: unknown) => (v === null || v === undefined || v === "" ? "" : String(v));
 
 function buildDetails(e: InvoiceEvent) {
@@ -34,14 +35,14 @@ function buildDetails(e: InvoiceEvent) {
   const customer = (inv.customer ?? {}) as Record<string, unknown>;
   const first = e.cats[0];
   info.value = [
-    { label: "رقم الطلب", value: `#${text(inv.invoice_no ?? inv.id)}`, ltr: true },
-    { label: "النوع", value: text(inv.type) || "invoice", ltr: true },
-    { label: "نوع الطلب", value: ORDER_TYPES[text(first?.order_type)] ?? "محلي" },
-    { label: "العميل", value: text(customer.name) || text(first?.customer_name) },
-    { label: "الجوال", value: text(customer.phone), ltr: true },
-    { label: "الإجمالي", value: text(inv.full_total ?? inv.total), ltr: true },
-    { label: "التاريخ", value: formatTicketDate(text(inv.invoice_date) || first?.invoice_date), ltr: true },
-    { label: "ملاحظة", value: text(inv.employee_note) },
+    { label: t("رقم الطلب"), value: `#${text(inv.invoice_no ?? inv.id)}`, ltr: true },
+    { label: t("النوع"), value: text(inv.type) || "invoice", ltr: true },
+    { label: t("نوع الطلب"), value: ORDER_TYPES[text(first?.order_type)] ?? t("محلي") },
+    { label: t("العميل"), value: text(customer.name) || text(first?.customer_name) },
+    { label: t("الجوال"), value: text(customer.phone), ltr: true },
+    { label: t("الإجمالي"), value: text(inv.full_total ?? inv.total), ltr: true },
+    { label: t("التاريخ"), value: formatTicketDate(text(inv.invoice_date) || first?.invoice_date), ltr: true },
+    { label: t("ملاحظة"), value: text(inv.employee_note) },
   ].filter((r) => r.value);
 
   const ids = [...new Set(e.cats.map((c) => String(c.cat_id)))];
@@ -78,7 +79,7 @@ async function render() {
   try {
     const widthPx = PAPER_WIDTH_PX[paper.value];
     const groups = merged.value
-      ? [{ label: "كل الفئات في تذكرة واحدة", cats: event.cats }]
+      ? [{ label: t("كل الفئات في تذكرة واحدة"), cats: event.cats }]
       : [...new Set(event.cats.map((c) => String(c.cat_id)))].map((id) => {
           const cats = event!.cats.filter((c) => String(c.cat_id) === id);
           return { label: String(cats[0].ar_category ?? cats[0].category ?? id), cats };
@@ -89,7 +90,7 @@ async function render() {
       out.push({ label: g.label, url: monoToCanvas(toMonoBitmap(canvas, settings.bitmapMode)).toDataURL("image/png") });
     }
     tickets.value = out;
-    error.value = out.length ? "" : "هذا الطلب لا يحتوي أي فئة.";
+    error.value = out.length ? "" : t("هذا الطلب لا يحتوي أي فئة.");
   } catch (e) {
     error.value = errorMessage(e);
   } finally {
@@ -105,7 +106,7 @@ onMounted(async () => {
   window.addEventListener("keydown", onKey);
   try {
     const payload = await getInvoicePayload(props.invoiceId);
-    if (!payload) throw new Error("الطلب غير موجود.");
+    if (!payload) throw new Error(t("الطلب غير موجود."));
     event = JSON.parse(payload) as InvoiceEvent;
     buildDetails(event);
     await render();
@@ -120,10 +121,10 @@ watch([paper, merged], render);
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="card dialog" role="dialog" aria-modal="true" :aria-label="`تفاصيل ${title}`">
+    <div class="card dialog" role="dialog" aria-modal="true" :aria-label="t('تفاصيل {0}', title)">
       <header>
-        <h2>تفاصيل الطلب <span class="ltr">{{ title }}</span></h2>
-        <button class="btn btn-ghost" type="button" @click="emit('close')">إغلاق</button>
+        <h2>{{ t("تفاصيل الطلب") }} <span class="ltr">{{ title }}</span></h2>
+        <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t("إغلاق") }}</button>
       </header>
       <div class="scroll">
       <dl class="info">
@@ -136,11 +137,11 @@ watch([paper, merged], render);
       <div v-for="g in groups" :key="g.id" class="group">
         <div class="group-head">
           <strong>{{ g.name }}</strong>
-          <span v-if="g.printers.length" class="badge badge-success">{{ g.printers.join("، ") }}</span>
-          <span v-else class="badge badge-warning">بلا طابعة</span>
+          <span v-if="g.printers.length" class="badge badge-success">{{ g.printers.join(t("، ")) }}</span>
+          <span v-else class="badge badge-warning">{{ t("بلا طابعة") }}</span>
         </div>
         <table>
-          <thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th></tr></thead>
+          <thead><tr><th>{{ t("المنتج") }}</th><th>{{ t("الكمية") }}</th><th>{{ t("السعر") }}</th></tr></thead>
           <tbody>
             <tr v-for="(p, i) in g.products" :key="i">
               <td>
@@ -154,23 +155,23 @@ watch([paper, merged], render);
         </table>
       </div>
 
-      <h3>شكل التذكرة المطبوعة</h3>
+      <h3>{{ t("شكل التذكرة المطبوعة") }}</h3>
       <div class="bar">
-        <label>عرض الورق
+        <label>{{ t("عرض الورق") }}
           <select v-model.number="paper" class="input">
             <option :value="80">80mm</option>
             <option :value="58">58mm</option>
           </select>
         </label>
-        <label class="check"><input v-model="merged" type="checkbox" /> كل الفئات في تذكرة واحدة</label>
-        <span class="muted">{{ tickets.length }} تذكرة</span>
+        <label class="check"><input v-model="merged" type="checkbox" /> {{ t("كل الفئات في تذكرة واحدة") }}</label>
+        <span class="muted">{{ tickets.length }} {{ t("تذكرة") }}</span>
       </div>
       <div v-if="error" class="alert alert-danger">{{ error }}</div>
-      <div v-else-if="loading && !tickets.length" class="empty">جارٍ الرسم…</div>
+      <div v-else-if="loading && !tickets.length" class="empty">{{ t("جارٍ الرسم…") }}</div>
       <div class="tickets">
-        <figure v-for="t in tickets" :key="t.label">
-          <figcaption>{{ t.label }}</figcaption>
-          <img :src="t.url" :alt="`تذكرة ${t.label}`" :style="{ width: paper === 80 ? '288px' : '192px' }" />
+        <figure v-for="tk in tickets" :key="tk.label">
+          <figcaption>{{ tk.label }}</figcaption>
+          <img :src="tk.url" :alt="t('تذكرة {0}', tk.label)" :style="{ width: paper === 80 ? '288px' : '192px' }" />
         </figure>
       </div>
       </div>

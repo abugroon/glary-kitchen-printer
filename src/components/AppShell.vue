@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRouter } from "vue-router";
 import logoUrl from "@/assets/img/glary-logo.png";
 import { stopSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 import { useAuthStore } from "@/stores/auth";
 import { useRealtimeStore } from "@/stores/realtime";
 
@@ -11,15 +12,15 @@ const rt = useRealtimeStore();
 const router = useRouter();
 
 const nav = [
-  { to: "/", label: "الرئيسية" },
-  { to: "/printers", label: "الطابعات" },
-  { to: "/settings", label: "الإعدادات" },
+  { to: "/", label: t("الرئيسية") },
+  { to: "/printers", label: t("الطابعات") },
+  { to: "/settings", label: t("الإعدادات") },
 ];
 
 const link = computed(() => {
-  if (rt.state === "connected") return { cls: "badge-success", text: "متصل" };
-  if (rt.state === "connecting") return { cls: "badge-warning", text: "يعيد الاتصال" };
-  return { cls: "badge-danger", text: "منقطع" };
+  if (rt.state === "connected") return { cls: "badge-success", text: t("متصل") };
+  if (rt.state === "connecting") return { cls: "badge-warning", text: t("يعيد الاتصال") };
+  return { cls: "badge-danger", text: t("منقطع") };
 });
 
 async function logout() {
@@ -47,7 +48,7 @@ async function logout() {
           <strong>{{ auth.session?.user.name || auth.session?.user.email }}</strong>
           <span v-if="auth.storeName" class="muted">{{ auth.storeName }}</span>
         </div>
-        <button class="btn btn-ghost" type="button" @click="logout">تسجيل الخروج</button>
+        <button class="btn btn-ghost" type="button" @click="logout">{{ t("تسجيل الخروج") }}</button>
       </div>
     </aside>
     <main class="main">

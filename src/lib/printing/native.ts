@@ -19,17 +19,34 @@ export function printerStatus(ip: string, port: number): Promise<NativePrinterSt
   return invoke("printer_status", { ip, port });
 }
 
-export interface ScanResult {
+export interface LocalNetwork {
+  name: string;
+  /** عنوان هذا الجهاز في الشبكة. */
+  ip: string;
+  /** بداية الشبكة، مثل "192.168.1". */
   base: string;
+}
+
+export function localNetworks(): Promise<LocalNetwork[]> {
+  return invoke("local_networks");
+}
+
+export interface ScanResult {
+  bases: string[];
   found: string[];
 }
 
-export function scanPrinters(base: string | null, port: number): Promise<ScanResult> {
-  return invoke("scan_printers", { base, port });
+export function scanPrinters(bases: string[], port: number): Promise<ScanResult> {
+  return invoke("scan_printers", { bases, port });
 }
 
 export function openLogDir(): Promise<string> {
   return invoke("open_log_dir");
+}
+
+/** لغة رسائل Rust وقائمة الأيقونة بجانب الساعة. */
+export function setNativeLocale(locale: string): Promise<void> {
+  return invoke("set_locale", { locale });
 }
 
 export function quitApp(): Promise<void> {

@@ -2,6 +2,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { select } from "@/lib/db";
 import { errorMessage, log } from "@/lib/log";
+import { t } from "@/lib/i18n";
 
 export interface UpdateCheckResult {
   ok: boolean;
@@ -20,17 +21,17 @@ async function queueIsIdle(): Promise<boolean> {
 export async function checkForUpdate(): Promise<UpdateCheckResult> {
   try {
     const update = await check();
-    if (!update) return { ok: true, message: "أنت على أحدث إصدار." };
+    if (!update) return { ok: true, message: t("أنت على أحدث إصدار.") };
     if (!(await queueIsIdle())) {
-      return { ok: true, message: `يوجد إصدار ${update.version}؛ سيُثبَّت بعد انتهاء الطباعة الجارية.` };
+      return { ok: true, message: t("يوجد إصدار {0}؛ سيُثبَّت بعد انتهاء الطباعة الجارية.", update.version) };
     }
     log.info(`updater: installing ${update.version}`);
     await update.downloadAndInstall();
     await relaunch();
-    return { ok: true, message: `جارٍ تثبيت الإصدار ${update.version}…` };
+    return { ok: true, message: t("جارٍ تثبيت الإصدار {0}…", update.version) };
   } catch (e) {
     const message = errorMessage(e);
     log.warn(`updater: ${message}`);
-    return { ok: false, message: `تعذّر التحقق من التحديثات: ${message}` };
+    return { ok: false, message: t("تعذّر التحقق من التحديثات: {0}", message) };
   }
 }

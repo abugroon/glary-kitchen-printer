@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+
 /** تحويل Canvas إلى صورة 1-bit (أبيض/أسود) جاهزة لـ ESC/POS. */
 
 export type BitmapMode = "threshold" | "dither";
@@ -26,7 +28,7 @@ function luminance(src: Uint8ClampedArray, count: number): Float32Array {
 export function toMonoBitmap(canvas: HTMLCanvasElement, mode: BitmapMode): MonoBitmap {
   const { width, height } = canvas;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("تعذّر قراءة الصورة من Canvas");
+  if (!ctx) throw new Error(t("تعذّر قراءة الصورة من Canvas"));
   const lum = luminance(ctx.getImageData(0, 0, width, height).data, width * height);
   const widthBytes = Math.ceil(width / 8);
   const data = new Uint8Array(widthBytes * height);

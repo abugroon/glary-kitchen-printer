@@ -1,4 +1,5 @@
 import { fetch } from "@tauri-apps/plugin-http";
+import { t } from "@/lib/i18n";
 
 /**
  * طلبات الـ API الرئيسي (docs/legacy-contracts.md §1 و§2).
@@ -63,9 +64,9 @@ async function request(url: string, init: RequestInit): Promise<RawResponse> {
     return { status: res.status, ok: res.ok, data };
   } catch (e) {
     if (controller.signal.aborted) {
-      throw new ApiError("انتهت مهلة الاتصال بالخادم. حاول مرة أخرى.", 0);
+      throw new ApiError(t("انتهت مهلة الاتصال بالخادم. حاول مرة أخرى."), 0);
     }
-    throw new ApiError(`تعذّر الاتصال بالخادم. تحقق من الإنترنت ومن رابط الـ API. (${String(e)})`, 0);
+    throw new ApiError(t("تعذّر الاتصال بالخادم. تحقق من الإنترنت ومن رابط الـ API. ({0})", String(e)), 0);
   } finally {
     clearTimeout(timer);
   }
@@ -94,15 +95,15 @@ export async function login(apiUrl: string, email: string, password: string): Pr
   if (!res.ok || !data || typeof data.access_token !== "string" || !data.access_token) {
     const fallback =
       res.status === 401 || res.status === 422
-        ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+        ? t("البريد الإلكتروني أو كلمة المرور غير صحيحة.")
         : res.status >= 500
-          ? "الخادم غير متاح حالياً. حاول لاحقاً."
-          : "تعذّر تسجيل الدخول.";
+          ? t("الخادم غير متاح حالياً. حاول لاحقاً.")
+          : t("تعذّر تسجيل الدخول.");
     throw new ApiError(extractMessage(res.data, fallback), res.status);
   }
   const user = data.user;
   if (!user || user.id == null || user.site_id == null || user.store_id == null) {
-    throw new ApiError("رد الخادم ناقص: بيانات المستخدم (id / site_id / store_id) غير موجودة.", res.status);
+    throw new ApiError(t("رد الخادم ناقص: بيانات المستخدم (id / site_id / store_id) غير موجودة."), res.status);
   }
   return { access_token: data.access_token, user };
 }
@@ -114,10 +115,10 @@ async function authedGet(apiUrl: string, path: string, token: string): Promise<u
   });
   if (res.status === 401) {
     unauthorizedHandler?.();
-    throw new ApiError("انتهت الجلسة.", 401);
+    throw new ApiError(t("انتهت الجلسة."), 401);
   }
   if (!res.ok) {
-    throw new ApiError(extractMessage(res.data, `فشل الطلب (${res.status}).`), res.status);
+    throw new ApiError(extractMessage(res.data, t("فشل الطلب ({0}).", res.status)), res.status);
   }
   return res.data;
 }
@@ -147,7 +148,7 @@ export async function fetchCategories(apiUrl: string, token: string): Promise<Re
     categories?: Array<{ id?: unknown; name?: unknown }>;
   } | null;
   if (!data || !Array.isArray(data.categories)) {
-    throw new ApiError("رد الخادم لا يحتوي قائمة الفئات (categories).", 200);
+    throw new ApiError(t("رد الخادم لا يحتوي قائمة الفئات (categories)."), 200);
   }
   const out: RemoteCategory[] = [];
   for (const c of data.categories) {

@@ -13,11 +13,12 @@ import {
   type JobStatus,
   type PrintJob,
 } from "@/lib/db";
-import { ensureJobs, ingestEvent } from "@/lib/ingest";
+import { ensureJobs, ingestEvent, releaseHeld } from "@/lib/ingest";
 import { errorMessage } from "@/lib/log";
 import { MAX_ATTEMPTS, reprintAll, reprintJob, retryFailed, sendInvoiceToPrinter } from "@/lib/printing/queue";
 import { restartRealtime } from "@/lib/session";
 import { formatTicketDate } from "@/lib/ticket/draw";
+import { t } from "@/lib/i18n";
 import { usePrintersStore } from "@/stores/printers";
 import { useRealtimeStore } from "@/stores/realtime";
 
@@ -36,11 +37,12 @@ const targetPrinter = ref<number | null>(null);
 type Filter = "all" | InvoiceStatus;
 const filter = ref<Filter>("all");
 const FILTERS: Array<{ key: Filter; label: string }> = [
-  { key: "all", label: "الكل" },
-  { key: "no_printer", label: "بلا طابعة" },
-  { key: "failed", label: "فشلت" },
-  { key: "pending", label: "بانتظار الطباعة" },
-  { key: "printed", label: "مطبوعة" },
+  { key: "all", label: t("الكل") },
+  { key: "no_printer", label: t("بلا طابعة") },
+  { key: "late", label: t("متأخرة") },
+  { key: "failed", label: t("فشلت") },
+  { key: "pending", label: t("بانتظار الطباعة") },
+  { key: "printed", label: t("مطبوعة") },
 ];
 const countOf = (key: Filter) =>
   key === "all" ? invoices.value.length : invoices.value.filter((i) => i.status === key || (key === "pending" && i.status === "printing")).length;
@@ -51,17 +53,18 @@ const shown = computed(() =>
 );
 
 const link = computed(() => {
-  if (rt.state === "connected") return { cls: "badge-success", text: "متصل", hint: "اترك التطبيق يعمل ليطبع الفواتير تلقائياً." };
-  if (rt.state === "connecting") return { cls: "badge-warning", text: "يعيد الاتصال", hint: "جارٍ محاولة الاتصال بالسيرفر…" };
-  return { cls: "badge-danger", text: "منقطع", hint: "لا يوجد اتصال؛ ستُعاد المحاولة تلقائياً." };
+  if (rt.state === "connected") return { cls: "badge-success", text: t("متصل"), hint: t("اترك التطبيق يعمل ليطبع الفواتير تلقائياً.") };
+  if (rt.state === "connecting") return { cls: "badge-warning", text: t("يعيد الاتصال"), hint: t("جارٍ محاولة الاتصال بالسيرفر…") };
+  return { cls: "badge-danger", text: t("منقطع"), hint: t("لا يوجد اتصال؛ ستُعاد المحاولة تلقائياً.") };
 });
 
 const STATUS: Record<InvoiceStatus, { cls: string; text: string }> = {
-  pending: { cls: "badge-warning", text: "بانتظار الطباعة" },
-  printing: { cls: "badge-warning", text: "تُطبع الآن" },
-  printed: { cls: "badge-success", text: "مطبوعة" },
-  failed: { cls: "badge-danger", text: "فشلت" },
-  no_printer: { cls: "", text: "لا توجد طابعة مرتبطة" },
+  pending: { cls: "badge-warning", text: t("بانتظار الطباعة") },
+  printing: { cls: "badge-warning", text: t("تُطبع الآن") },
+  printed: { cls: "badge-success", text: t("مطبوعة") },
+  failed: { cls: "badge-danger", text: t("فشلت") },
+  no_printer: { cls: "", text: t("لا توجد طابعة مرتبطة") },
+  late: { cls: "badge-warning", text: t("متأخرة") },
 };
 const jobStatus = (s: JobStatus) => STATUS[s];
 
@@ -71,7 +74,7 @@ async function refresh() {
     if (openId.value != null) jobs.value = await listJobsForInvoice(openId.value);
     loadError.value = "";
   } catch (e) {
-    loadError.value = `تعذّر قراءة الفواتير: ${errorMessage(e)}`;
+    loadError.value = t("تعذّر قراءة الفواتير: {0}", errorMessage(e));
   }
 }
 
@@ -117,9 +120,23 @@ async function doReprintAll(inv: InvoiceSummary) {
   if (!(await listJobsForInvoice(inv.id)).length) {
     flash(
       printers.printers.length
-        ? "لا توجد طابعة مرتبطة بفئات هذا الطلب. افتح الصف واختر طابعة للإرسال إليها."
-        : "لا توجد طابعات بعد. الطلب محفوظ وسيُطبع عند إضافة طابعة والضغط على «إعادة طباعة».",
+        ? t("لا توجد طابعة مرتبطة بفئات هذا الطلب. افتح الصف واختر طابعة للإرسال إليها.")
+        : t("لا توجد طابعات بعد. الطلب محفوظ وسيُطبع عند إضافة طابعة والضغط على «إعادة طباعة»."),
     );
+  }
+}
+
+const late = computed(() => invoices.value.filter((i) => i.status === "late"));
+const releasing = ref(false);
+/** القائمة الأحدث أولاً؛ نطبع الأقدم أولاً. */
+async function printLate(list: InvoiceSummary[]) {
+  if (releasing.value) return;
+  releasing.value = true;
+  try {
+    await releaseHeld(list.map((i) => i.id).reverse());
+    await refresh();
+  } finally {
+    releasing.value = false;
   }
 }
 
@@ -131,7 +148,7 @@ async function sendTo(inv: InvoiceSummary) {
 
 async function clearPrinted() {
   const n = await deletePrintedInvoices();
-  flash(n ? `تم حذف ${n} فاتورة مطبوعة.` : "لا توجد فواتير مطبوعة للحذف.");
+  flash(n ? t("تم حذف {0} فاتورة مطبوعة.", n) : t("لا توجد فواتير مطبوعة للحذف."));
   await refresh();
 }
 
@@ -139,52 +156,58 @@ async function sendSample() {
   // نختار فئة مرتبطة فعلاً بطابعة حتى تُطبع التذكرة التجريبية.
   const linked = printers.printers.find((p) => p.enabled && p.category_ids.length)?.category_ids[0];
   const cat = printers.categories.find((c) => c.id === linked) ?? printers.categories[0];
-  await ingestEvent(sampleEvent(cat?.id ?? 0, cat?.name ?? "فئة تجريبية"), "sample");
+  await ingestEvent(sampleEvent(cat?.id ?? 0, cat?.name ?? t("فئة تجريبية")), "sample");
 }
 
-const printerName = (id: number) => printers.printers.find((p) => p.id === id)?.name ?? `#${id} (محذوفة)`;
+const printerName = (id: number) => printers.printers.find((p) => p.id === id)?.name ?? t("#{0} (محذوفة)", id);
 const categoryName = (catId: string) =>
-  catId === "all" ? "كل الفئات" : (printers.categories.find((c) => String(c.id) === catId)?.name ?? catId);
+  catId === "all" ? t("كل الفئات") : catId === "0" ? t("غير مصنف") : (printers.categories.find((c) => String(c.id) === catId)?.name ?? catId);
 const time = (d: Date | null) => (d ? d.toLocaleTimeString("en-GB") : "—");
 </script>
 
 <template>
   <section class="home">
-    <h1 class="page-title">الرئيسية</h1>
+    <h1 class="page-title">{{ t("الرئيسية") }}</h1>
 
     <div class="card card-pad status">
       <div class="status-main">
         <span class="badge big" :class="link.cls">{{ link.text }}</span>
         <span class="muted">{{ link.hint }}</span>
-        <button class="btn btn-ghost push" type="button" @click="restartRealtime">إعادة الاتصال</button>
+        <button class="btn btn-ghost push" type="button" @click="restartRealtime">{{ t("إعادة الاتصال") }}</button>
       </div>
       <div v-if="rt.error" class="alert alert-danger" role="alert">{{ rt.error }}</div>
       <dl class="meta">
-        <div><dt>القناة</dt><dd class="ltr selectable">{{ rt.channel || "—" }}</dd></div>
-        <div><dt>الأحداث</dt><dd class="ltr selectable">{{ rt.events.join("  ") || "—" }}</dd></div>
-        <div><dt>آخر حدث</dt><dd class="ltr">{{ time(rt.lastEventAt) }}</dd></div>
-        <div><dt>أحداث مستلمة</dt><dd class="ltr">{{ rt.received }}</dd></div>
+        <div><dt>{{ t("القناة") }}</dt><dd class="ltr selectable">{{ rt.channel || "—" }}</dd></div>
+        <div><dt>{{ t("الأحداث") }}</dt><dd class="ltr selectable">{{ rt.events.join("  ") || "—" }}</dd></div>
+        <div><dt>{{ t("آخر حدث") }}</dt><dd class="ltr">{{ time(rt.lastEventAt) }}</dd></div>
+        <div><dt>{{ t("أحداث مستلمة") }}</dt><dd class="ltr">{{ rt.received }}</dd></div>
       </dl>
     </div>
 
     <div v-if="!printers.printers.length" class="alert alert-warning">
-      لم تُضف أي طابعة بعد. الطلبات تظهر هنا وتُحفظ، ويمكنك معاينة شكلها، وتُطبع بعد
-      <RouterLink to="/printers">إضافة طابعة</RouterLink> والضغط على «إعادة طباعة».
+      {{ t("لم تُضف أي طابعة بعد. الطلبات تظهر هنا وتُحفظ، ويمكنك معاينة شكلها، وتُطبع بعد") }}
+      <RouterLink to="/printers">{{ t("إضافة طابعة") }}</RouterLink> {{ t("والضغط على «إعادة طباعة».") }}
+    </div>
+
+    <div v-if="late.length" class="alert alert-warning late" role="status">
+      <span>{{ t("طلبات وصلت متأخرة ولم تُطبع: {0}", late.length) }}</span>
+      <button class="btn btn-ghost" type="button" @click="filter = 'late'">{{ t("عرضها") }}</button>
+      <button class="btn" type="button" :disabled="releasing" @click="printLate(late)">{{ t("طباعة الكل") }}</button>
     </div>
 
     <div class="card">
       <header class="list-head">
-        <h2>سجل الطلبات</h2>
+        <h2>{{ t("سجل الطلبات") }}</h2>
         <span v-if="notice" class="muted">{{ notice }}</span>
         <div class="tools">
-          <button class="btn btn-ghost" type="button" @click="sendSample">فاتورة تجريبية</button>
-          <button class="btn btn-ghost" type="button" @click="refresh">تحديث</button>
-          <button class="btn btn-ghost" type="button" @click="clearPrinted">حذف المطبوعة</button>
+          <button class="btn btn-ghost" type="button" @click="sendSample">{{ t("فاتورة تجريبية") }}</button>
+          <button class="btn btn-ghost" type="button" @click="refresh">{{ t("تحديث") }}</button>
+          <button class="btn btn-ghost" type="button" @click="clearPrinted">{{ t("حذف المطبوعة") }}</button>
         </div>
       </header>
       <div v-if="loadError" class="alert alert-danger" style="margin: 0 16px 16px">{{ loadError }}</div>
 
-      <div class="filters" role="tablist" aria-label="فلترة السجل">
+      <div class="filters" role="tablist" :aria-label="t('فلترة السجل')">
         <button
           v-for="f in FILTERS"
           :key="f.key"
@@ -199,17 +222,17 @@ const time = (d: Date | null) => (d ? d.toLocaleTimeString("en-GB") : "—");
         </button>
       </div>
 
-      <div v-if="!invoices.length" class="empty">لا توجد طلبات حتى الآن.</div>
-      <div v-else-if="!shown.length" class="empty">لا توجد طلبات بهذه الحالة.</div>
+      <div v-if="!invoices.length" class="empty">{{ t("لا توجد طلبات حتى الآن.") }}</div>
+      <div v-else-if="!shown.length" class="empty">{{ t("لا توجد طلبات بهذه الحالة.") }}</div>
       <table v-if="shown.length" class="table">
         <thead>
           <tr>
-            <th>رقم</th>
-            <th>العميل</th>
-            <th>الإجمالي</th>
-            <th>التاريخ</th>
-            <th>الحالة</th>
-            <th>المحاولات</th>
+            <th>{{ t("رقم") }}</th>
+            <th>{{ t("العميل") }}</th>
+            <th>{{ t("الإجمالي") }}</th>
+            <th>{{ t("التاريخ") }}</th>
+            <th>{{ t("الحالة") }}</th>
+            <th>{{ t("المحاولات") }}</th>
             <th></th>
           </tr>
         </thead>
@@ -227,27 +250,28 @@ const time = (d: Date | null) => (d ? d.toLocaleTimeString("en-GB") : "—");
               </td>
               <td class="ltr">{{ inv.attempts || "—" }}</td>
               <td class="acts" @click.stop>
-                <button v-if="inv.failed > 0" class="btn" type="button" @click="retryFailed(inv.id)">إعادة المحاولة</button>
-                <button class="btn btn-ghost" type="button" @click="preview = { id: inv.id, title: `#${inv.invoice_no ?? inv.order_id}` }">التفاصيل</button>
-                <button class="btn btn-ghost" type="button" @click="doReprintAll(inv)">إعادة طباعة</button>
+                <button v-if="inv.failed > 0" class="btn" type="button" @click="retryFailed(inv.id)">{{ t("إعادة المحاولة") }}</button>
+                <button class="btn btn-ghost" type="button" @click="preview = { id: inv.id, title: `#${inv.invoice_no ?? inv.order_id}` }">{{ t("التفاصيل") }}</button>
+                <button v-if="inv.status === 'late'" class="btn" type="button" :disabled="releasing" @click="printLate([inv])">{{ t("طباعة") }}</button>
+                <button v-else class="btn btn-ghost" type="button" @click="doReprintAll(inv)">{{ t("إعادة طباعة") }}</button>
               </td>
             </tr>
             <tr v-if="openId === inv.id" class="detail">
               <td colspan="7">
                 <div v-if="printers.printers.length" class="send">
-                  <label :for="`send-${inv.id}`">إرسال الطلب كاملاً إلى طابعة محددة:</label>
+                  <label :for="`send-${inv.id}`">{{ t("إرسال الطلب كاملاً إلى طابعة محددة:") }}</label>
                   <select :id="`send-${inv.id}`" v-model="targetPrinter" class="input">
-                    <option :value="null" disabled>اختر طابعة</option>
+                    <option :value="null" disabled>{{ t("اختر طابعة") }}</option>
                     <option v-for="p in printers.printers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.ip }})</option>
                   </select>
-                  <button class="btn" type="button" :disabled="targetPrinter == null" @click="sendTo(inv)">إرسال</button>
+                  <button class="btn" type="button" :disabled="targetPrinter == null" @click="sendTo(inv)">{{ t("إرسال") }}</button>
                 </div>
                 <div v-if="!jobs.length" class="muted">
-                  لا توجد تذاكر بعد: لا طابعة مرتبطة بفئات هذا الطلب.
+                  {{ inv.status === "late" ? t("وصل هذا الطلب متأخراً فلم يُطبع تلقائياً. اضغط «طباعة» لطباعته.") : t("لا توجد تذاكر بعد: لا طابعة مرتبطة بفئات هذا الطلب.") }}
                 </div>
                 <table v-else class="jobs">
                   <thead>
-                    <tr><th>الفئة</th><th>الطابعة</th><th>الحالة</th><th>المحاولات</th><th>آخر خطأ</th><th></th></tr>
+                    <tr><th>{{ t("الفئة") }}</th><th>{{ t("الطابعة") }}</th><th>{{ t("الحالة") }}</th><th>{{ t("المحاولات") }}</th><th>{{ t("آخر خطأ") }}</th><th></th></tr>
                   </thead>
                   <tbody>
                     <tr v-for="job in jobs" :key="job.id">
@@ -255,15 +279,15 @@ const time = (d: Date | null) => (d ? d.toLocaleTimeString("en-GB") : "—");
                       <td>{{ printerName(job.printer_id) }}</td>
                       <td>
                         <span class="badge" :class="jobStatus(job.status).cls">{{ jobStatus(job.status).text }}</span>
-                        <span v-if="job.used_fallback" class="muted count">عبر البديلة</span>
+                        <span v-if="job.used_fallback" class="muted count">{{ t("عبر البديلة") }}</span>
                       </td>
                       <td class="ltr">
-                        {{ job.attempts }}<template v-if="job.status === 'failed' && job.attempts >= MAX_ATTEMPTS"> (توقفت)</template>
+                        {{ job.attempts }}<template v-if="job.status === 'failed' && job.attempts >= MAX_ATTEMPTS"> {{ t("(توقفت)") }}</template>
                       </td>
                       <td class="err selectable">{{ job.last_error || "—" }}</td>
                       <td class="acts">
                         <button class="btn btn-ghost" type="button" :disabled="job.status === 'printing'" @click="reprintJob(job.id)">
-                          إعادة طباعة
+                          {{ t("إعادة طباعة") }}
                         </button>
                       </td>
                     </tr>
@@ -296,6 +320,17 @@ const time = (d: Date | null) => (d ? d.toLocaleTimeString("en-GB") : "—");
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.late {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.late span {
+  margin-inline-end: auto;
 }
 
 .status-main {

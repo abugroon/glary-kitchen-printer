@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { testReverb, type ReverbTestResult } from "@/lib/reverbTest";
 import { restartRealtime } from "@/lib/session";
+import { t } from "@/lib/i18n";
 import { useSettingsStore } from "@/stores/settings";
 
 /** إعدادات الاتصال المتقدمة: رابط الـ API وإعدادات Reverb. */
@@ -36,7 +37,7 @@ function reset() {
 <template>
   <form class="conn" @submit.prevent="save">
     <div class="field">
-      <label for="c-api">رابط الـ API</label>
+      <label for="c-api">{{ t("رابط الـ API") }}</label>
       <input id="c-api" v-model.trim="settings.connection.apiUrl" class="input ltr" required placeholder="https://a.glary.sa/api" />
     </div>
     <div class="row">
@@ -45,7 +46,7 @@ function reset() {
         <input id="c-host" v-model.trim="settings.connection.reverbHost" class="input ltr" required />
       </div>
       <div class="field">
-        <label for="c-port">المنفذ</label>
+        <label for="c-port">{{ t("المنفذ") }}</label>
         <input id="c-port" v-model.number="settings.connection.reverbPort" class="input ltr" type="number" min="1" max="65535" required />
       </div>
       <div class="field">
@@ -64,12 +65,12 @@ function reset() {
     <div v-if="result" class="alert" :class="result.ok ? 'alert-success' : 'alert-danger'">{{ result.message }}</div>
 
     <div class="actions">
-      <button class="btn" type="submit">حفظ</button>
+      <button class="btn" type="submit">{{ t("حفظ") }}</button>
       <button class="btn btn-ghost" type="button" :disabled="testing" @click="runTest">
-        {{ testing ? "جارٍ الاختبار…" : "اختبار اتصال Reverb" }}
+        {{ testing ? t("جارٍ الاختبار…") : t("اختبار اتصال Reverb") }}
       </button>
-      <button class="btn btn-ghost" type="button" @click="reset">القيم الافتراضية</button>
-      <span v-if="saved" class="muted">تم الحفظ ✓</span>
+      <button class="btn btn-ghost" type="button" @click="reset">{{ t("القيم الافتراضية") }}</button>
+      <span v-if="saved" class="muted">{{ t("تم الحفظ ✓") }}</span>
     </div>
   </form>
 </template>

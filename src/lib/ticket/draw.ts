@@ -19,7 +19,7 @@ export interface TicketInput {
   /** عرض الورق بالنقاط: 576 أو 384. */
   widthPx: number;
   settings: TicketSettings;
-  /** تذكرة مجمّعة لكل الفئات (onCat): رقم الطلب ونوعه مرة واحدة في الأعلى. */
+  /** تذكرة مجمّعة لكل الفئات (onCat): رقم الطلب ونوعه والعميل/الطاولة والتاريخ مرة واحدة في الأعلى. */
   merged: boolean;
 }
 
@@ -177,26 +177,35 @@ function strokeRect(p: Painter, x: number, y: number, w: number, h: number, lw: 
   p.ctx.fillRect(x + w - lw, y, lw, h);
 }
 
+/** رقم الطلب كاملاً، أو آخر `digits` أرقام منه فقط. */
+function shortOrderNumber(invoiceNo: string | number, digits: number): string {
+  const full = String(invoiceNo);
+  if (!(digits > 0)) return full;
+  return full.replace(/\D/g, "").slice(-digits) || full;
+}
+
 function drawOrderNumber(p: Painter, invoiceNo: unknown) {
   if (!has(invoiceNo)) return;
   const size = p.settings.fontSizes.order * p.s;
-  p.y += paragraph(p, `#${invoiceNo}`, p.pad, p.W - p.pad, p.y, { weight: 400, size, align: "center", ltr: true, lineHeight: 1.2 });
+  p.y += paragraph(p, `#${shortOrderNumber(invoiceNo, p.settings.orderDigits)}`, p.pad, p.W - p.pad, p.y, { weight: 400, size, align: "center", ltr: true, lineHeight: 1.2 });
 }
 
 /** أيقونة + نص نوع الطلب، محاذاة لليسار. يعيد الارتفاع. */
 function drawOrderType(p: Painter, type: string | null | undefined, y: number): { width: number; height: number } {
-  const icon = Math.round(100 * p.s);
+  const icon = Math.round(p.settings.fontSizes.orderIcon * p.s);
   const size = p.settings.fontSizes.orderType * p.s;
   const label = orderTypeLabel(type);
   const gap = Math.round(8 * p.s);
   const labelW = textWidth(p, label, 500, size);
   const width = icon + gap + labelW;
+  const textH = size * 1.35;
+  const height = Math.ceil(Math.max(icon, textH));
   if (p.draw) {
     const img = type === "pickUpOrder" || type === "deliveryOrder" ? p.icons.bag : p.icons.dineIn;
-    p.ctx.drawImage(img, p.pad, y, icon, icon);
-    paragraph(p, label, p.pad + icon + gap, p.pad + width + 2, y + (icon - size * 1.35) / 2, { weight: 500, size, align: "left" });
+    p.ctx.drawImage(img, p.pad, y + (height - icon) / 2, icon, icon);
+    paragraph(p, label, p.pad + icon + gap, p.pad + width + 2, y + (height - textH) / 2, { weight: 500, size, align: "left" });
   }
-  return { width, height: icon };
+  return { width, height };
 }
 
 /** ارتفاع/رسم خلية المنتج: الاسم العربي، الإنجليزي، ثم صندوق الخيارات. */
@@ -213,7 +222,7 @@ function productCell(p: Painter, product: CatProduct, x0: number, x1: number, y:
     .map((o) => ({ title: o.option_name, text: o.ar_text || o.en_text }))
     .filter((o) => has(o.text));
   if (options.length) {
-    const optSize = 20 * p.s;
+    const optSize = p.settings.fontSizes.options * p.s;
     const inner = Math.round(5 * p.s);
     const boxY = y + h + Math.round(3 * p.s);
     let boxH = inner;
@@ -236,7 +245,7 @@ function drawProductsTable(p: Painter, products: CatProduct[]) {
   const border = Math.max(2, Math.round(2 * p.s));
   const cellPad = Math.round(8 * p.s);
   const headSize = 20 * p.s;
-  const numSize = 30 * p.s;
+  let numSize = settings.fontSizes.numbers * p.s;
   const tableX = p.pad;
   const tableW = p.W - 2 * p.pad;
 
@@ -245,8 +254,12 @@ function drawProductsTable(p: Painter, products: CatProduct[]) {
   const colWidth = (header: string, values: string[]) =>
     Math.ceil(Math.max(textWidth(p, header, 700, headSize), ...values.map((v) => textWidth(p, v, 700, numSize, true)))) + 2 * cellPad;
 
-  const qtyW = colWidth("الكمية", qtyTexts);
-  const priceW = settings.showPrice ? colWidth("السعر", priceTexts) : 0;
+  const measureQty = () => colWidth("الكمية", qtyTexts);
+  const measurePrice = () => (settings.showPrice ? colWidth("السعر", priceTexts) : 0);
+  // الأرقام الكبيرة لا تأخذ أكثر من 60% من الجدول حتى يبقى مكان لاسم المنتج.
+  while (numSize > headSize && measureQty() + measurePrice() > tableW * 0.6) numSize = Math.max(headSize, numSize - p.s);
+  const qtyW = measureQty();
+  const priceW = measurePrice();
   const productW = tableW - qtyW - priceW;
 
   // RTL: عمود المنتج يميناً، ثم السعر، ثم الكمية في أقصى اليسار.
@@ -289,13 +302,36 @@ function drawProductsTable(p: Painter, products: CatProduct[]) {
   p.y += border;
 }
 
+/** صف: اسم العميل/الطاولة (يمين) ↔ نوع الطلب (يسار). `dateText` يُرسم تحت الاسم (التذكرة المجمّعة). */
+function drawCustomerRow(p: Painter, cat: CatTicket, dateText = "") {
+  const { settings } = p;
+  const gap = Math.round(6 * p.s);
+  const customer = has(cat.customer_name) ? String(cat.customer_name) : "";
+  const type = settings.showOrderType ? drawOrderType(p, cat.order_type, p.y) : { width: 0, height: 0 };
+  // صورة كبيرة لا تترك مكاناً للنص بجانبها: ينزل إلى سطر مستقل تحتها.
+  let x0 = p.pad + type.width + (type.width ? gap * 2 : 0);
+  const ownLine = Boolean(customer || dateText) && p.W - p.pad - x0 < p.W * (dateText ? 0.35 : 0.25);
+  if (ownLine) {
+    p.y += type.height + gap;
+    x0 = p.pad;
+  }
+  let textH = customer
+    ? paragraph(p, customer, x0, p.W - p.pad, p.y, { weight: 500, size: settings.fontSizes.customer * p.s, align: "right" })
+    : 0;
+  if (dateText) {
+    textH += paragraph(p, dateText, x0, p.W - p.pad, p.y + textH, { weight: 500, size: 20 * p.s, align: "right", ltr: true });
+  }
+  const rowH = Math.max(ownLine ? 0 : type.height, textH);
+  if (rowH) p.y += rowH + gap;
+}
+
 function drawCategoryBlock(p: Painter, cat: CatTicket, merged: boolean) {
   const { settings } = p;
   const gap = Math.round(6 * p.s);
   if (!merged) drawOrderNumber(p, cat.invoice_no);
 
-  // صف: اسم الفئة (يمين) ↔ التاريخ (يسار)
-  const dateText = formatTicketDate(cat.invoice_date);
+  // صف: اسم الفئة (يمين) ↔ التاريخ (يسار). في المجمّعة التاريخ مرة واحدة في أعلى التذكرة.
+  const dateText = merged ? "" : formatTicketDate(cat.invoice_date);
   const dateSize = 20 * p.s;
   const dateW = dateText ? textWidth(p, dateText, 500, dateSize, true) + gap * 2 : 0;
   const category = has(cat.ar_category) ? String(cat.ar_category) : has(cat.category) ? String(cat.category) : "";
@@ -308,33 +344,17 @@ function drawCategoryBlock(p: Painter, cat: CatTicket, merged: boolean) {
     : 0;
   p.y += Math.max(catH, dateH) + gap;
 
-  // صف: اسم العميل (يمين) ↔ نوع الطلب (يسار)
-  const showType = settings.showOrderType && !merged;
-  const type = showType ? drawOrderType(p, cat.order_type, p.y) : { width: 0, height: 0 };
-  const custH = has(cat.customer_name)
-    ? paragraph(p, String(cat.customer_name), p.pad + type.width + (type.width ? gap * 2 : 0), p.W - p.pad, p.y, {
-        weight: 500,
-        size: settings.fontSizes.customer * p.s,
-        align: "right",
-      })
-    : 0;
-  const rowH = Math.max(type.height, custH);
-  if (rowH) p.y += rowH + gap;
+  if (!merged) drawCustomerRow(p, cat);
 
   drawProductsTable(p, cat.products ?? []);
 }
 
 function paint(p: Painter, input: TicketInput) {
   p.y = Math.round(10 * p.s);
-  if (input.merged) {
-    const first = input.cats[0];
-    if (first) {
-      drawOrderNumber(p, first.invoice_no);
-      if (p.settings.showOrderType) {
-        const t = drawOrderType(p, first.order_type, p.y);
-        p.y += t.height + Math.round(6 * p.s);
-      }
-    }
+  const first = input.cats[0];
+  if (input.merged && first) {
+    drawOrderNumber(p, first.invoice_no);
+    drawCustomerRow(p, first, formatTicketDate(first.invoice_date));
   }
   input.cats.forEach((cat, i) => {
     if (i > 0) p.y += Math.round(20 * p.s);

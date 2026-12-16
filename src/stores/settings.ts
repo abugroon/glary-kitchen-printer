@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { DEFAULT_CONNECTION, DEFAULT_TICKET, type ConnectionSettings, type TicketSettings } from "@/config/defaults";
+import { DEFAULT_CONNECTION, DEFAULT_LATE_MINUTES, DEFAULT_TICKET, type ConnectionSettings, type TicketSettings } from "@/config/defaults";
 import type { BitmapMode } from "@/lib/ticket/bitmap";
 import { kvGet, kvSet } from "@/lib/kv";
 
@@ -8,6 +8,7 @@ interface Persisted {
   ticket?: Partial<TicketSettings>;
   bitmapMode?: BitmapMode;
   copyPrinterId?: number | null;
+  lateMinutes?: number;
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -20,6 +21,8 @@ export const useSettingsStore = defineStore("settings", {
     bitmapMode: "threshold" as BitmapMode,
     /** طابعة تستقبل نسخة مجمّعة (كل الفئات في تذكرة واحدة) من كل طلب. null = معطّل. */
     copyPrinterId: null as number | null,
+    /** طلب تأخر وصوله هذا العدد من الدقائق أو أكثر لا يُطبع تلقائياً. 0 = اطبع الكل. */
+    lateMinutes: DEFAULT_LATE_MINUTES,
     loaded: false,
   }),
   actions: {
@@ -35,6 +38,7 @@ export const useSettingsStore = defineStore("settings", {
       };
       this.bitmapMode = saved.bitmapMode === "dither" ? "dither" : "threshold";
       this.copyPrinterId = typeof saved.copyPrinterId === "number" ? saved.copyPrinterId : null;
+      this.lateMinutes = typeof saved.lateMinutes === "number" ? saved.lateMinutes : DEFAULT_LATE_MINUTES;
       this.loaded = true;
     },
     async save() {
@@ -43,6 +47,7 @@ export const useSettingsStore = defineStore("settings", {
         ticket: clone(this.ticket),
         bitmapMode: this.bitmapMode,
         copyPrinterId: this.copyPrinterId,
+        lateMinutes: this.lateMinutes,
       } satisfies Persisted);
     },
     resetConnection() {

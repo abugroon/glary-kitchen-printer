@@ -70,5 +70,12 @@ CREATE TABLE print_jobs (
 CREATE INDEX idx_jobs_queue   ON print_jobs (printer_id, status, id);
 CREATE INDEX idx_jobs_invoice ON print_jobs (invoice_id);
 "#,
+    },
+    Migration {
+        version: 2,
+        description: "held late invoices",
+        kind: MigrationKind::Up,
+        // held = 1: وصل متأخراً ولم يُطبع تلقائياً؛ ينتظر ضغط «طباعة» من السجل.
+        sql: "ALTER TABLE invoices ADD COLUMN held INTEGER NOT NULL DEFAULT 0;",
     }]
 }

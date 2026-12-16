@@ -5,6 +5,7 @@ import { sampleEvent } from "@/config/sampleEvent";
 import { errorMessage } from "@/lib/log";
 import { monoToCanvas, toMonoBitmap, type BitmapMode } from "@/lib/ticket/bitmap";
 import { renderCategoryTicket } from "@/lib/ticket/draw";
+import { t } from "@/lib/i18n";
 import { useSettingsStore } from "@/stores/settings";
 
 /** معاينة التذكرة كما ستخرج من الطابعة (1-bit) بالطريقتين للمقارنة. */
@@ -24,8 +25,8 @@ async function render() {
     });
     images.value = (
       [
-        { mode: "threshold", label: "عتبة (Threshold)" },
-        { mode: "dither", label: "تنقيط (Dithering)" },
+        { mode: "threshold", label: t("عتبة (Threshold)") },
+        { mode: "dither", label: t("تنقيط (Dithering)") },
       ] as const
     ).map((m) => ({ ...m, url: monoToCanvas(toMonoBitmap(canvas, m.mode)).toDataURL("image/png") }));
     error.value = "";
@@ -41,13 +42,13 @@ watch([paper, () => settings.ticket], render, { deep: true });
 <template>
   <div class="preview">
     <div class="bar">
-      <label>عرض الورق
+      <label>{{ t("عرض الورق") }}
         <select v-model.number="paper" class="input">
           <option :value="80">80mm (576px)</option>
           <option :value="58">58mm (384px)</option>
         </select>
       </label>
-      <span class="muted">المعاينة بالحجم الفعلي للنقاط؛ اختر الطريقة الأوضح ثم اضغط حفظ.</span>
+      <span class="muted">{{ t("المعاينة بالحجم الفعلي للنقاط؛ اختر الطريقة الأوضح ثم اضغط حفظ.") }}</span>
     </div>
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
     <div class="grid">

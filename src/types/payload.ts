@@ -17,6 +17,7 @@ export interface CatProduct {
 }
 
 export interface CatTicket {
+  /** 0 = منتجات غير مصنفة: تُطبع على الطابعات المضبوطة على "لكل الفئات" فقط. */
   cat_id: number | string;
   category?: string | null;
   ar_category?: string | null;
@@ -36,6 +37,8 @@ export interface InvoicePayload {
   invoice_no?: number | string | null;
   total?: number | string | null;
   invoice_date?: string | null;
+  /** دقائق بين وقت الطلب ووقت وصوله للسيرفر (طلب حُفظ بلا إنترنت ثم زامنه الكاشير). */
+  late_minutes?: number | null;
   customer?: { name?: string | null } | null;
   [key: string]: unknown;
 }

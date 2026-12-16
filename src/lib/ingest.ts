@@ -113,22 +113,32 @@ async function ingestOne(input: unknown, source: string): Promise<void> {
   }
   const key = dedupKey(raw);
   const { inv } = raw;
+  const limit = useSettingsStore().lateMinutes;
+  const held = limit > 0 && Number(inv.late_minutes ?? 0) >= limit;
+  // المتأخر يُحفظ بلا مهام (jobs_created = 1 حتى لا ينشئها ensureJobs عند التشغيل).
   const res = await exec(
-    `INSERT OR IGNORE INTO invoices (dedup_key, type, order_id, invoice_no, customer_name, total, invoice_date, payload)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT OR IGNORE INTO invoices (dedup_key, type, order_id, invoice_no, customer_name, total, invoice_date, payload, held, jobs_created)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`,
     [
       key,
       String(inv.type ?? "invoice"),
       String(inv.id),
       inv.invoice_no != null ? String(inv.invoice_no) : null,
-      inv.customer?.name ?? raw.cats[0]?.customer_name ?? null,
+      // اسم التذكرة أولاً: لطلبات الطاولات يحمل القسم والطاولة.
+      raw.cats[0]?.customer_name ?? inv.customer?.name ?? null,
       inv.total != null ? String(inv.total) : null,
       inv.invoice_date ?? raw.cats[0]?.invoice_date ?? null,
       JSON.stringify({ cats: raw.cats, inv: raw.inv }),
+      held ? 1 : 0,
     ],
   );
   if (res.rowsAffected === 0) {
     log.info(`${source}: duplicate invoice ignored key=${key}`);
+    return;
+  }
+  if (held) {
+    log.info(`${source}: held late invoice key=${key} late=${inv.late_minutes}min`);
+    emit(INVOICES_CHANGED);
     return;
   }
   const [row] = await select<{ id: number }>("SELECT id FROM invoices WHERE dedup_key = $1", [key]);
@@ -171,6 +181,14 @@ export async function ensureJobs(invoiceId?: number) {
     }
   }
   if (rows.length) emit(INVOICES_CHANGED);
+}
+
+/** طباعة طلبات متأخرة كانت محتجزة، بالترتيب المعطى. */
+export async function releaseHeld(invoiceIds: number[]) {
+  for (const id of invoiceIds) {
+    await exec("UPDATE invoices SET held = 0 WHERE id = $1", [id]);
+    await ensureJobs(id);
+  }
 }
 
 /** تنظيف: حذف الفواتير الأقدم من عدد الأيام المحدد. */

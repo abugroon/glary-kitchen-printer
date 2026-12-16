@@ -14,6 +14,7 @@ import { renderTestTicket } from "@/lib/ticket/testTicket";
 import { useSettingsStore } from "@/stores/settings";
 import type { InvoiceEvent } from "@/types/payload";
 import { printRaw } from "./native";
+import { t } from "@/lib/i18n";
 
 /** الانتظار قبل المحاولة التالية (بالثواني)؛ آخر قيمة تتكرر. */
 const BACKOFF_S = [5, 15, 30, 60, 120, 300];
@@ -58,11 +59,11 @@ function widthOf(printer: Printer): number {
 
 async function sendJobTo(printer: Printer, event: InvoiceEvent, job: PrintJob): Promise<void> {
   // نقطة التوسعة: kind = 'invoice' للفاتورة الكاملة (QR/باركود) يُضاف هنا لاحقاً.
-  if (job.kind !== "category") throw new Error(`نوع مهمة غير مدعوم: ${job.kind}`);
+  if (job.kind !== "category") throw new Error(t("نوع مهمة غير مدعوم: {0}", job.kind));
   const settings = useSettingsStore();
   const merged = job.cat_id === "all";
   const cats = merged ? event.cats : event.cats.filter((c) => String(c.cat_id) === job.cat_id);
-  if (!cats.length) throw new Error("بيانات هذه الفئة غير موجودة في الفاتورة");
+  if (!cats.length) throw new Error(t("بيانات هذه الفئة غير موجودة في الفاتورة"));
   const canvas = await renderCategoryTicket({ cats, widthPx: widthOf(printer), settings: settings.ticket, merged });
   const bytes = buildRasterJob(toMonoBitmap(canvas, settings.bitmapMode), { beep: printer.beep });
   await withPrinterLock(printer.id, () => printRaw(printer.ip, printer.port, bytes));
@@ -82,7 +83,7 @@ async function processJob(job: PrintJob, printer: Printer, all: Printer[]): Prom
   let error: string;
   try {
     const payload = await getInvoicePayload(job.invoice_id);
-    if (!payload) throw new Error("الفاتورة غير موجودة في قاعدة البيانات");
+    if (!payload) throw new Error(t("الفاتورة غير موجودة في قاعدة البيانات"));
     const event = JSON.parse(payload) as InvoiceEvent;
     try {
       await sendJobTo(printer, event, job);
@@ -98,12 +99,12 @@ async function processJob(job: PrintJob, printer: Printer, all: Printer[]): Prom
     if (fallback) {
       try {
         await sendJobTo(fallback, event, job);
-        await exec("UPDATE print_jobs SET last_error=$2 WHERE id=$1", [job.id, `طُبعت على البديلة "${fallback.name}". ${error}`]);
+        await exec("UPDATE print_jobs SET last_error=$2 WHERE id=$1", [job.id, t("طُبعت على البديلة \"{0}\". {1}", fallback.name, error)]);
         await markPrinted(true);
         log.warn(`printed on fallback job=${job.id} printer=${printer.name} fallback=${fallback.name}: ${error}`);
         return;
       } catch (e) {
-        error += ` | البديلة "${fallback.name}": ${errorMessage(e)}`;
+        error += t(" | البديلة \"{0}\": {1}", fallback.name, errorMessage(e));
       }
     }
   } catch (e) {

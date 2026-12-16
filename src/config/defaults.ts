@@ -18,15 +18,23 @@ export interface TicketSettings {
   onCat: boolean;
   showOrderType: boolean;
   showPrice: boolean;
+  /** كم رقماً يُطبع من آخر رقم الطلب. 0 = الرقم كاملاً. */
+  orderDigits: number;
   /** الاشتراك في قناة الموظف الحالي فقط (forCurrentUserOnly في القديم). */
   forCurrentUserOnly: boolean;
-  /** أحجام الخطوط بالبكسل (styleSettings في القديم) — قسم "متقدم". */
+  /** أحجام الخطوط بالبكسل على قالب 400px (styleSettings في القديم). */
   fontSizes: {
     order: number;
     category: number;
     customer: number;
     orderType: number;
+    /** عرض صورة نوع الطلب (الكيس / الطاولة) وارتفاعها. */
+    orderIcon: number;
     product: number;
+    /** خيارات المنتج (الإضافات). */
+    options: number;
+    /** أرقام الكمية والسعر. */
+    numbers: number;
   };
 }
 
@@ -43,9 +51,12 @@ export const DEFAULT_TICKET: TicketSettings = {
   onCat: false,
   showOrderType: true,
   showPrice: false,
+  orderDigits: 0,
   forCurrentUserOnly: false,
-  fontSizes: { order: 70, category: 30, customer: 25, orderType: 30, product: 20 },
+  fontSizes: { order: 70, category: 30, customer: 25, orderType: 30, orderIcon: 100, product: 20, options: 20, numbers: 30 },
 };
+
+export const DEFAULT_LATE_MINUTES = 30;
 
 /** عرض الورق بالنقاط (dots) حسب نوع الورق. */
 export const PAPER_WIDTH_PX = { 80: 576, 58: 384 } as const;

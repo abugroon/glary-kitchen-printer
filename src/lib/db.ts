@@ -1,4 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
+import { t } from "@/lib/i18n";
 
 /** اتصال SQLite واحد. المخطط في src-tauri/src/db.rs. */
 let dbPromise: Promise<Database> | null = null;
@@ -121,7 +122,7 @@ export async function savePrinter(p: PrinterInput): Promise<number> {
       );
     }
   } catch (e) {
-    if (String(e).includes("UNIQUE")) throw new Error(`يوجد طابعة أخرى بنفس العنوان ${p.ip}.`);
+    if (String(e).includes("UNIQUE")) throw new Error(t("يوجد طابعة أخرى بنفس العنوان {0}.", p.ip));
     throw e;
   }
   // الربط يُحفظ عند الإضافة والتعديل معاً (في القديم كان عند التعديل فقط).
@@ -160,7 +161,8 @@ export interface PrintJob {
   printed_at: string | null;
 }
 
-export type InvoiceStatus = JobStatus | "no_printer";
+/** late = وصل متأخراً وينتظر قرار المستخدم. */
+export type InvoiceStatus = JobStatus | "no_printer" | "late";
 
 export interface InvoiceSummary {
   id: number;
@@ -171,6 +173,7 @@ export interface InvoiceSummary {
   total: string | null;
   invoice_date: string | null;
   received_at: string;
+  held: number;
   jobs_total: number;
   printed: number;
   failed: number;
@@ -182,7 +185,7 @@ export interface InvoiceSummary {
 }
 
 function deriveStatus(r: Omit<InvoiceSummary, "status">): InvoiceStatus {
-  if (r.jobs_total === 0) return "no_printer";
+  if (r.jobs_total === 0) return r.held ? "late" : "no_printer";
   if (r.printing > 0) return "printing";
   if (r.pending > 0) return "pending";
   if (r.failed > 0) return "failed";
@@ -191,7 +194,7 @@ function deriveStatus(r: Omit<InvoiceSummary, "status">): InvoiceStatus {
 
 export async function listInvoices(limit: number): Promise<InvoiceSummary[]> {
   const rows = await select<Omit<InvoiceSummary, "status">>(
-    `SELECT i.id, i.type, i.order_id, i.invoice_no, i.customer_name, i.total, i.invoice_date, i.received_at,
+    `SELECT i.id, i.type, i.order_id, i.invoice_no, i.customer_name, i.total, i.invoice_date, i.received_at, i.held,
             COUNT(j.id)                                        AS jobs_total,
             COALESCE(SUM(j.status = 'printed'), 0)             AS printed,
             COALESCE(SUM(j.status = 'failed'), 0)              AS failed,

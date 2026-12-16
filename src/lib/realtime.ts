@@ -9,6 +9,7 @@ import { ingestEvent, ingestMany } from "@/lib/ingest";
 import { log } from "@/lib/log";
 import { useRealtimeStore } from "@/stores/realtime";
 import type { Session } from "@/stores/auth";
+import { t } from "@/lib/i18n";
 
 type AnyEcho = InstanceType<typeof Echo<"reverb">>;
 
@@ -41,13 +42,13 @@ export function channelNames(session: Session, forCurrentUserOnly: boolean) {
 export function describePusherError(code: number | undefined, message?: string): string {
   switch (code) {
     case 4001:
-      return "خطأ 4001: مفتاح التطبيق (Reverb App Key) غير معروف لدى السيرفر. صحّح المفتاح من الإعدادات المتقدمة.";
+      return t("خطأ 4001: مفتاح التطبيق (Reverb App Key) غير معروف لدى السيرفر. صحّح المفتاح من الإعدادات المتقدمة.");
     case 4009:
-      return "خطأ 4009: الاتصال غير مصرّح به.";
+      return t("خطأ 4009: الاتصال غير مصرّح به.");
     case 4100:
-      return "خطأ 4100: السيرفر تجاوز الحد الأقصى للاتصالات.";
+      return t("خطأ 4100: السيرفر تجاوز الحد الأقصى للاتصالات.");
     default:
-      return code ? `خطأ ${code}${message ? `: ${message}` : ""}` : (message ?? "خطأ في الاتصال اللحظي");
+      return code ? t("خطأ {0}{1}", code, message ? `: ${message}` : "") : (message ?? t("خطأ في الاتصال اللحظي"));
   }
 }
 
@@ -77,7 +78,7 @@ export function connectRealtime(conn: ConnectionSettings, session: Session, forC
 
   if (!conn.reverbKey.trim()) {
     rt.state = "disconnected";
-    rt.error = "لم يُضبط مفتاح Reverb. أدخله من الإعدادات ← الإعدادات المتقدمة.";
+    rt.error = t("لم يُضبط مفتاح Reverb. أدخله من الإعدادات ← الإعدادات المتقدمة.");
     log.warn("realtime: reverb key is empty");
     return;
   }

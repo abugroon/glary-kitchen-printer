@@ -8,6 +8,7 @@ import { renderCategoryTicket } from "@/lib/ticket/draw";
 import { usePrintersStore } from "@/stores/printers";
 import { useSettingsStore } from "@/stores/settings";
 import type { InvoiceEvent } from "@/types/payload";
+import { locale, t } from "@/lib/i18n";
 
 /**
  * آخر طلب: التذاكر كما أُرسلت فعلاً لكل طابعة (نفس عرض ورق الطابعة ونفس وضع الدمج
@@ -32,14 +33,14 @@ const error = ref("");
 const loading = ref(false);
 
 const STATUS: Record<JobStatus, { cls: string; text: string }> = {
-  pending: { cls: "badge-warning", text: "بانتظار الطباعة" },
-  printing: { cls: "badge-warning", text: "تُطبع الآن" },
-  printed: { cls: "badge-success", text: "مطبوعة" },
-  failed: { cls: "badge-danger", text: "فشلت" },
+  pending: { cls: "badge-warning", text: t("بانتظار الطباعة") },
+  printing: { cls: "badge-warning", text: t("تُطبع الآن") },
+  printed: { cls: "badge-success", text: t("مطبوعة") },
+  failed: { cls: "badge-danger", text: t("فشلت") },
 };
 
 const catLabel = (e: InvoiceEvent, catId: string) => {
-  if (catId === "all") return "كل الفئات";
+  if (catId === "all") return t("كل الفئات");
   const c = e.cats.find((x) => String(x.cat_id) === catId);
   return String(c?.ar_category ?? c?.category ?? catId);
 };
@@ -62,7 +63,7 @@ async function render() {
   loading.value = true;
   try {
     const payload = await getInvoicePayload(inv.id);
-    if (!payload) throw new Error("الطلب غير موجود.");
+    if (!payload) throw new Error(t("الطلب غير موجود."));
     const e = JSON.parse(payload) as InvoiceEvent;
     const jobs = await listJobsForInvoice(inv.id);
     const out: Ticket[] = [];
@@ -73,7 +74,7 @@ async function render() {
         out.push({
           key: `j${j.id}`,
           label: catLabel(e, j.cat_id),
-          printer: p?.name ?? `#${j.printer_id} (محذوفة)`,
+          printer: p?.name ?? t("#{0} (محذوفة)", j.printer_id),
           status: j.status,
           mm,
           url: await draw(e, j.cat_id, mm),
@@ -83,12 +84,12 @@ async function render() {
       // لا طابعة مرتبطة: نعرض الشكل المتوقع بعرض 80mm.
       const ids = settings.ticket.onCat ? ["all"] : [...new Set(e.cats.map((c) => String(c.cat_id)))];
       for (const id of ids) {
-        out.push({ key: `c${id}`, label: catLabel(e, id), printer: "بلا طابعة", status: null, mm: 80, url: await draw(e, id, 80) });
+        out.push({ key: `c${id}`, label: catLabel(e, id), printer: t("بلا طابعة"), status: null, mm: 80, url: await draw(e, id, 80) });
       }
     }
     if (my !== seq) return;
     tickets.value = out;
-    error.value = out.length ? "" : "هذا الطلب لا يحتوي أي فئة.";
+    error.value = out.length ? "" : t("هذا الطلب لا يحتوي أي فئة.");
   } catch (err) {
     if (my === seq) error.value = errorMessage(err);
   } finally {
@@ -111,21 +112,21 @@ watch([() => settings.ticket, () => settings.bitmapMode, () => printers.printers
 <template>
   <div class="card latest">
     <header>
-      <h2>آخر طلب <span v-if="invoice" class="ltr">#{{ invoice.invoice_no ?? invoice.order_id }}</span></h2>
-      <span class="muted">شكل التذاكر كما أُرسلت للطابعات</span>
-      <button v-if="invoice" class="btn btn-ghost push" type="button" @click="emit('details')">التفاصيل</button>
+      <h2>{{ t("آخر طلب") }} <span v-if="invoice" class="ltr">#{{ invoice.invoice_no ?? invoice.order_id }}</span></h2>
+      <span class="muted">{{ t("شكل التذاكر كما أُرسلت للطابعات") }}</span>
+      <button v-if="invoice" class="btn btn-ghost push" type="button" @click="emit('details')">{{ t("التفاصيل") }}</button>
     </header>
-    <div v-if="!invoice" class="empty">لا توجد طلبات حتى الآن.</div>
+    <div v-if="!invoice" class="empty">{{ t("لا توجد طلبات حتى الآن.") }}</div>
     <div v-else-if="error" class="alert alert-danger">{{ error }}</div>
-    <div v-else-if="loading && !tickets.length" class="empty">جارٍ الرسم…</div>
+    <div v-else-if="loading && !tickets.length" class="empty">{{ t("جارٍ الرسم…") }}</div>
     <div v-else class="tickets">
-      <figure v-for="t in tickets" :key="t.key">
+      <figure v-for="tk in tickets" :key="tk.key">
         <figcaption>
-          <strong>{{ t.label }}</strong>
-          <span class="muted">← {{ t.printer }} · <span class="ltr">{{ t.mm }}mm</span></span>
-          <span v-if="t.status" class="badge" :class="STATUS[t.status].cls">{{ STATUS[t.status].text }}</span>
+          <strong>{{ tk.label }}</strong>
+          <span class="muted">{{ locale === "ar" ? "←" : "→" }} {{ tk.printer }} · <span class="ltr">{{ tk.mm }}mm</span></span>
+          <span v-if="tk.status" class="badge" :class="STATUS[tk.status].cls">{{ STATUS[tk.status].text }}</span>
         </figcaption>
-        <img :src="t.url" :alt="`تذكرة ${t.label}`" :style="{ width: t.mm === 80 ? '288px' : '192px' }" />
+        <img :src="tk.url" :alt="t('تذكرة {0}', tk.label)" :style="{ width: tk.mm === 80 ? '288px' : '192px' }" />
       </figure>
     </div>
   </div>

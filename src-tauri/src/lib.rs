@@ -1,6 +1,8 @@
 mod db;
+mod i18n;
 mod printer;
 
+use i18n::tr;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
@@ -21,12 +23,12 @@ fn open_log_dir(app: tauri::AppHandle) -> Result<String, String> {
     let dir = app
         .path()
         .app_log_dir()
-        .map_err(|e| format!("تعذّر تحديد مجلد السجلات: {e}"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("تعذّر إنشاء مجلد السجلات: {e}"))?;
+        .map_err(|e| format!("{}: {e}", tr("تعذّر تحديد مجلد السجلات", "Could not locate the logs folder")))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", tr("تعذّر إنشاء مجلد السجلات", "Could not create the logs folder")))?;
     std::process::Command::new("explorer")
         .arg(&dir)
         .spawn()
-        .map_err(|e| format!("تعذّر فتح المجلد: {e}"))?;
+        .map_err(|e| format!("{}: {e}", tr("تعذّر فتح المجلد", "Could not open the folder")))?;
     Ok(dir.to_string_lossy().into_owned())
 }
 
@@ -37,8 +39,8 @@ fn quit_app(app: tauri::AppHandle) {
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "إظهار النافذة", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "خروج", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", i18n::show_label(), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", i18n::quit_label(), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main")
@@ -64,6 +66,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    app.manage(i18n::TrayItems { show, quit });
     Ok(())
 }
 
@@ -103,7 +106,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             printer::print_raw,
             printer::printer_status,
+            printer::local_networks,
             printer::scan_printers,
+            i18n::set_locale,
             open_log_dir,
             quit_app,
         ])

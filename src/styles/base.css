@@ -12,13 +12,40 @@
   --success-soft: #e6f5ea;
   --warning: #b45309;
   --warning-soft: #fdf1dd;
+  --on-primary: #ffffff;
   --danger: #b91c1c;
+  --danger-hover: #991b1b;
+  --on-danger: #ffffff;
   --danger-soft: #fde8e8;
   --radius: 10px;
   --radius-sm: 6px;
   --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 8%);
   --font-ui: "Tajawal", "Inter", "Segoe UI", sans-serif;
   --font-num: "Inter", "Tajawal", sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #10161c;
+  --surface: #18212a;
+  --surface-2: #1f2a35;
+  --border: #32404e;
+  --text: #e6ecf2;
+  --text-muted: #9dabba;
+  --primary: #2fb8ab;
+  --primary-hover: #4ccabe;
+  --on-primary: #06211e;
+  --primary-soft: #143a38;
+  --success: #5fd08a;
+  --success-soft: #16351f;
+  --warning: #f0b45c;
+  --warning-soft: #3b2b12;
+  --danger: #f58a8a;
+  --danger-hover: #f9a8a8;
+  --on-danger: #2b0808;
+  --danger-soft: #421c1f;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  color-scheme: dark;
 }
 
 *,
@@ -98,7 +125,7 @@ textarea {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -127,10 +154,11 @@ textarea {
 
 .btn-danger {
   background: var(--danger);
+  color: var(--on-danger);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: #991b1b;
+  background: var(--danger-hover);
 }
 
 .field {

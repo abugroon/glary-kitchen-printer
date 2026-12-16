@@ -9,8 +9,10 @@ import { errorMessage, log } from "./lib/log";
 import { startSession, stopSession } from "./lib/session";
 import { useAuthStore } from "./stores/auth";
 import { useSettingsStore } from "./stores/settings";
+import { useUiStore } from "./stores/ui";
 import "./styles/fonts.css";
 import "./styles/base.css";
+import { t } from "@/lib/i18n";
 
 async function bootstrap() {
   const app = createApp(App);
@@ -20,6 +22,7 @@ async function bootstrap() {
   window.addEventListener("unhandledrejection", (e) => log.error(`unhandled rejection: ${errorMessage(e.reason)}`));
   app.config.errorHandler = (err) => log.error(`vue error: ${errorMessage(err)}`);
 
+  await useUiStore().load();
   const settings = useSettingsStore();
   const auth = useAuthStore();
   try {
@@ -33,7 +36,7 @@ async function bootstrap() {
   onUnauthorized(() => {
     if (!auth.session) return;
     stopSession();
-    void auth.logout("انتهت الجلسة. سجّل الدخول من جديد.");
+    void auth.logout(t("انتهت الجلسة. سجّل الدخول من جديد."));
     void router.replace({ name: "login" });
   });
 
